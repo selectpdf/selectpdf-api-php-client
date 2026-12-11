@@ -221,29 +221,60 @@ namespace SelectPdf\Api {
      */
     class ApiClient
     {
-        public const CLIENT_VERSION = '1.6.0';
+        public const CLIENT_VERSION = '1.7.0';
         protected const MULTIPART_FORM_DATA_BOUNDARY = "------------SelectPdf_Api_Boundry_$";
         protected const NEW_LINE = "\r\n";
+
+        /**
+         * Default base URL of the SelectPdf API. Every API endpoint is built from the base URL.
+         */
+        public const DEFAULT_API_BASE_URL = "https://selectpdf.com";
+
+        /**
+         * Environment variable that sets the base URL of the SelectPdf API when no base URL is set in code.
+         */
+        public const API_BASE_URL_ENVIRONMENT_VARIABLE = "SELECTPDF_API_BASE_URL";
+
+        protected const CONVERT_ENDPOINT_PATH = "/api2/convert/";
+        protected const ASYNC_ENDPOINT_PATH = "/api2/asyncjob/";
+        protected const WEB_ELEMENTS_ENDPOINT_PATH = "/api2/webelements/";
+
+        /**
+         * Base URL set with setGlobalApiBaseUrl. Null if not set.
+         */
+        private static $globalApiBaseUrl = null;
+
+        /**
+         * API base URL
+         * @var mixed
+         */
+        protected $apiBaseUrl = self::DEFAULT_API_BASE_URL;
+
+        /**
+         * Path of the main API endpoint, relative to the base URL.
+         * @var mixed
+         */
+        protected $apiEndpointPath = self::CONVERT_ENDPOINT_PATH;
 
         /**
          * API endpoint
          * @var mixed
          */
-        protected $apiEndpoint = "https://selectpdf.com/api2/convert/";
+        protected $apiEndpoint = self::DEFAULT_API_BASE_URL . self::CONVERT_ENDPOINT_PATH;
 
         /**
          * API endpoint for async jobs
          * @var mixed
          *
          */
-        protected $apiAsyncEndpoint = "https://selectpdf.com/api2/asyncjob/";
+        protected $apiAsyncEndpoint = self::DEFAULT_API_BASE_URL . self::ASYNC_ENDPOINT_PATH;
 
         /**
          * API endpoint for web elements
          * @var mixed
          *
          */
-        protected $apiWebElementsEndpoint = "https://selectpdf.com/api2/webelements/";
+        protected $apiWebElementsEndpoint = self::DEFAULT_API_BASE_URL . self::WEB_ELEMENTS_ENDPOINT_PATH;
 
         /**
          * Parameters that will be sent to the API.
@@ -341,6 +372,84 @@ namespace SelectPdf\Api {
         public function setApiWebElementsEndpoint($apiWebElementsEndpoint)
         {
             $this->apiWebElementsEndpoint = $apiWebElementsEndpoint;
+        }
+
+        /**
+         * Set the base URL of the SelectPdf API for this client (for example https://api.example.com).
+         * Every endpoint of the client is built from it, except the endpoints changed with setApiEndpoint, setApiAsyncEndpoint or setApiWebElementsEndpoint.
+         * Null or empty goes back to the global base URL (setGlobalApiBaseUrl), then to the SELECTPDF_API_BASE_URL environment variable,
+         * then to the default (https://selectpdf.com).
+         * @param mixed $baseUrl API base URL.
+         */
+        public function setApiBaseUrl($baseUrl)
+        {
+            $oldBaseUrl = $this->apiBaseUrl;
+            $this->apiBaseUrl = self::resolveApiBaseUrl($baseUrl);
+
+            // endpoints that were changed explicitly are kept
+            if ($this->apiEndpoint === $oldBaseUrl . $this->apiEndpointPath) $this->apiEndpoint = $this->apiBaseUrl . $this->apiEndpointPath;
+            if ($this->apiAsyncEndpoint === $oldBaseUrl . self::ASYNC_ENDPOINT_PATH) $this->apiAsyncEndpoint = $this->apiBaseUrl . self::ASYNC_ENDPOINT_PATH;
+            if ($this->apiWebElementsEndpoint === $oldBaseUrl . self::WEB_ELEMENTS_ENDPOINT_PATH) $this->apiWebElementsEndpoint = $this->apiBaseUrl . self::WEB_ELEMENTS_ENDPOINT_PATH;
+        }
+
+        /**
+         * Get the base URL of the SelectPdf API used by this client.
+         * @return mixed API base URL.
+         */
+        public function getApiBaseUrl()
+        {
+            return $this->apiBaseUrl;
+        }
+
+        /**
+         * Set the base URL of the SelectPdf API for all the clients created afterwards (for example https://api.example.com).
+         * A base URL set on a client (constructor or setApiBaseUrl) takes precedence. Null or empty removes the global setting.
+         * @param mixed $baseUrl API base URL.
+         */
+        public static function setGlobalApiBaseUrl($baseUrl)
+        {
+            self::$globalApiBaseUrl = self::normalizeApiBaseUrl($baseUrl);
+        }
+
+        /**
+         * Get the global base URL of the SelectPdf API set with setGlobalApiBaseUrl. Null if not set.
+         * @return mixed Global API base URL.
+         */
+        public static function getGlobalApiBaseUrl()
+        {
+            return self::$globalApiBaseUrl;
+        }
+
+        /**
+         * Set the path of the main API endpoint, relative to the base URL.
+         * @param mixed $endpointPath Endpoint path (for example /api2/pdfmerge/).
+         */
+        protected function setApiEndpointPath($endpointPath)
+        {
+            if ($this->apiEndpoint === $this->apiBaseUrl . $this->apiEndpointPath) $this->apiEndpoint = $this->apiBaseUrl . $endpointPath;
+            $this->apiEndpointPath = $endpointPath;
+        }
+
+        /**
+         * Normalize a base URL: trim it and remove the trailing slashes. Null if empty.
+         */
+        private static function normalizeApiBaseUrl($baseUrl)
+        {
+            if ($baseUrl === null || $baseUrl === false) return null;
+            $url = rtrim(trim((string)$baseUrl), "/");
+            return $url === "" ? null : $url;
+        }
+
+        /**
+         * Resolve the base URL. Precedence: set in code (client, then global) > environment variable > default.
+         */
+        private static function resolveApiBaseUrl($baseUrl)
+        {
+            $url = self::normalizeApiBaseUrl($baseUrl);
+            if ($url === null) $url = self::$globalApiBaseUrl;
+            if ($url === null) $url = self::normalizeApiBaseUrl(getenv(self::API_BASE_URL_ENVIRONMENT_VARIABLE));
+            if ($url === null) $url = self::DEFAULT_API_BASE_URL;
+            return $url;
         }
 
         /**
@@ -729,9 +838,11 @@ namespace SelectPdf\Api {
         /**
          * Construct the Usage client.
          * @param mixed $apiKey API Key.
+         * @param mixed $baseUrl Optional API base URL (for example https://api.example.com). Null uses the global base URL, the SELECTPDF_API_BASE_URL environment variable or the default (https://selectpdf.com).
          */
-        public function __construct($apiKey) {
-            $this->apiEndpoint = "https://selectpdf.com/api2/usage/";
+        public function __construct($apiKey, $baseUrl = null) {
+            $this->setApiEndpointPath("/api2/usage/");
+            $this->setApiBaseUrl($baseUrl);
             $this->parameters["key"] = $apiKey;
         }
 
@@ -763,7 +874,8 @@ namespace SelectPdf\Api {
          * @param mixed $jobId Job ID.
          */
         public function __construct($apiKey, $jobId) {
-            $this->apiEndpoint = "https://selectpdf.com/api2/asyncjob/";
+            $this->setApiEndpointPath(self::ASYNC_ENDPOINT_PATH);
+            $this->setApiBaseUrl(null);
             $this->parameters["key"] = $apiKey;
             $this->parameters["job_id"] = $jobId;
         }
@@ -808,7 +920,8 @@ namespace SelectPdf\Api {
          * @param mixed $jobId Job ID.
          */
         public function __construct($apiKey, $jobId) {
-            $this->apiEndpoint = "https://selectpdf.com/api2/webelements/";
+            $this->setApiEndpointPath(self::WEB_ELEMENTS_ENDPOINT_PATH);
+            $this->setApiBaseUrl(null);
             $this->parameters["key"] = $apiKey;
             $this->parameters["job_id"] = $jobId;
         }
@@ -1296,14 +1409,16 @@ namespace SelectPdf\Api {
      */
     class HtmlToPdfClient extends ApiClient {
         /**
-         * Production conversion endpoint.
+         * Production conversion endpoint on the default base URL.
          */
-        const ProductionEndpoint = "https://selectpdf.com/api2/convert/";
+        const ProductionEndpoint = self::DEFAULT_API_BASE_URL . self::CONVERT_ENDPOINT_PATH;
 
         /**
-         * Keyless demo conversion endpoint.
+         * Keyless demo conversion endpoint on the default base URL.
          */
-        const DemoEndpoint = "https://selectpdf.com/api2/convert/demo/";
+        const DemoEndpoint = self::DEFAULT_API_BASE_URL . self::DEMO_ENDPOINT_PATH;
+
+        private const DEMO_ENDPOINT_PATH = "/api2/convert/demo/";
 
         /**
          * True if the client was constructed for the keyless demo endpoint.
@@ -1326,21 +1441,24 @@ namespace SelectPdf\Api {
          * Pass a paid API key for production use. Pass null, an empty string, or "demo" (case-insensitive) to use the keyless demo endpoint -
          * output is watermarked and capped at 5 pages, but no signup is required.
          * @param mixed $apiKey API key. Defaults to null, which selects demo mode. Pass a real key for full unwatermarked output.
+         * @param mixed $baseUrl Optional API base URL (for example https://api.example.com). Null uses the global base URL, the SELECTPDF_API_BASE_URL environment variable or the default (https://selectpdf.com).
          */
-        public function __construct($apiKey = null)
+        public function __construct($apiKey = null, $baseUrl = null)
         {
             $demo = ($apiKey === null || $apiKey === '' || strtolower(trim($apiKey)) === 'demo');
 
             if ($demo) {
-                $this->apiEndpoint = self::DemoEndpoint;
+                $this->setApiEndpointPath(self::DEMO_ENDPOINT_PATH);
                 $this->demoMode = true;
                 // Demo is keyless. The key parameter is not sent.
             }
             else {
-                $this->apiEndpoint = self::ProductionEndpoint;
+                $this->setApiEndpointPath(self::CONVERT_ENDPOINT_PATH);
                 $this->demoMode = false;
                 $this->parameters["key"] = $apiKey;
             }
+
+            $this->setApiBaseUrl($baseUrl);
         }
 
         /**
@@ -2932,26 +3050,29 @@ namespace SelectPdf\Api {
      */
     class InvoiceClient extends HtmlToPdfClient {
         /**
-         * The production endpoint for hybrid electronic invoices.
+         * The production endpoint for hybrid electronic invoices on the default base URL.
          */
-        const InvoiceEndpoint = "https://selectpdf.com/api2/invoice/";
+        const InvoiceEndpoint = self::DEFAULT_API_BASE_URL . self::INVOICE_ENDPOINT_PATH;
+
+        private const INVOICE_ENDPOINT_PATH = "/api2/invoice/";
 
         /**
          * Construct the Invoice Client.
          *
          * Unlike HtmlToPdfClient, this client has no demo mode - the keyless demo endpoint does not produce electronic invoices - so an API key is required.
          * @param mixed $apiKey API key.
+         * @param mixed $baseUrl Optional API base URL (for example https://api.example.com). Null uses the global base URL, the SELECTPDF_API_BASE_URL environment variable or the default (https://selectpdf.com).
          * @throws ApiException Thrown when no API key is supplied.
          */
-        public function __construct($apiKey)
+        public function __construct($apiKey, $baseUrl = null)
         {
             if ($apiKey === null || $apiKey === '' || strtolower(trim($apiKey)) === 'demo') {
                 throw new ApiException("An API key is required to create electronic invoices. The keyless demo endpoint does not support them.");
             }
 
-            parent::__construct($apiKey);
+            parent::__construct($apiKey, $baseUrl);
 
-            $this->apiEndpoint = self::InvoiceEndpoint;
+            $this->setApiEndpointPath(self::INVOICE_ENDPOINT_PATH);
 
             // The carrier has to be PDF/A-3; default to the accessible level, which
             // the standards recommend. Overridable with setPdfStandard.
@@ -3344,10 +3465,12 @@ namespace SelectPdf\Api {
         /**
          * Construct the Pdf Merge Client.
          * @param mixed $apiKey API key.
+         * @param mixed $baseUrl Optional API base URL (for example https://api.example.com). Null uses the global base URL, the SELECTPDF_API_BASE_URL environment variable or the default (https://selectpdf.com).
          */
-        public function __construct($apiKey)
+        public function __construct($apiKey, $baseUrl = null)
         {
-            $this->apiEndpoint = "https://selectpdf.com/api2/pdfmerge/";
+            $this->setApiEndpointPath("/api2/pdfmerge/");
+            $this->setApiBaseUrl($baseUrl);
             $this->parameters["key"] = $apiKey;
         }
 
@@ -3699,10 +3822,12 @@ namespace SelectPdf\Api {
         /**
          * Construct the Pdf To Text Client.
          * @param mixed $apiKey API key.
+         * @param mixed $baseUrl Optional API base URL (for example https://api.example.com). Null uses the global base URL, the SELECTPDF_API_BASE_URL environment variable or the default (https://selectpdf.com).
          */
-        public function __construct($apiKey)
+        public function __construct($apiKey, $baseUrl = null)
         {
-            $this->apiEndpoint = "https://selectpdf.com/api2/pdftotext/";
+            $this->setApiEndpointPath("/api2/pdftotext/");
+            $this->setApiBaseUrl($baseUrl);
             $this->parameters["key"] = $apiKey;
         }
 

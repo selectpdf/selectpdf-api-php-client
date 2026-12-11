@@ -1,7 +1,7 @@
 {
     "name": "selectpdf/selectpdf-api-client",
     "type": "library",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "description": "PHP client for SelectPdf Online REST API: HTML to PDF, tagged / PDF/A output, ZUGFeRD / Factur-X electronic invoices, PDF merge and PDF to text",
     "keywords": ["html-to-pdf", "html-to-pdf-api", "pdf-merge-api", "pdf-to-text-api", "pdf", "pdfa", "tagged-pdf", "accessible-pdf", "zugferd", "factur-x", "e-invoicing", "web service", "api", "client", "convert", "converter"],
     "homepage": "https://selectpdf.com/html-to-pdf-api/",
